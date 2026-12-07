@@ -2,7 +2,7 @@
 
 ATLAS, the Automated Titan Level 3 Assistant, is a MUSHclient plugin for Aardwolf by **Durel**
 (version 1.0.0, 2018). This is Cirrus's modified version of it, with the additions listed below.
-All credit for the original plugin goes to Durel. The modified version is **v1.3.2**.
+All credit for the original plugin goes to Durel. The modified version is **v1.4.0**.
 
 It knows the rooms of Titan level 3 and moves you through them one step at a time, finds the
 shortest (and the safest: explored since the last repop) way between rooms, and answers
@@ -28,6 +28,9 @@ trips to the fountain rooms and the vault, and a trip round level 2.
    settings (path, pre-move commands, polo, ...) are kept.
 3. Type `atlas help`.
 
+Already have this version (1.4.0 or newer)? `atlas update` says whether there is a newer one, and
+`atlas update install` then `atlas reload` installs it.
+
 It needs the Lua modules that ship with the Aardwolf MUSHclient package (`gmcphelper`, `wait`,
 `check`, `tprint`, `constants.lua`, `aardwolf_colors.lua`) and the Aardwolf GMCP handler.
 `atlas commlog on` needs the communication log plugin. `atlas reload` needs scripting on for the
@@ -43,6 +46,7 @@ world.
 | `atlas includevault on\|off` | Picks up the band from the vault, once per repop | 1.2.1 |
 | `atlas level2 on\|off` | After a clean lap of L3, a trip round every room of level 2 | 1.3.0 |
 | `atlas reset` | Back to laps of L3 at once: drops the level 2 trip (or a side trip) | 1.3.2 |
+| `atlas update [install]` | Is there a newer version here? Install it | 1.4.0 |
 
 Each setting is shown by the plain command (`atlas charge`, `atlas status`, ...), listed by
 `atlas display`, and kept across reloads.
@@ -126,6 +130,15 @@ the band and the explored rooms are left alone.
 
 `atlas help` lists the new commands, with the command column wide enough for all of them.
 
+### Updates (`atlas update`, 1.4.0)
+
+`atlas update` looks up the newest version published here and says whether you have it.
+`atlas update install` downloads it, checks it (its checksum, and that it is atlas of that version),
+keeps your current file as `atlas.xml.<date>-update.bak`, and puts the new one in place. Type
+`atlas reload` to load it: it never reloads by itself. The requests run in the background, so the game
+doesn't pause, and if anything doesn't check out nothing is changed. `atlas update install force`
+installs the newest version even if you have it already.
+
 ## All commands
 
 - **The path through L3:** `atlas path <dirs>`, `atlas default`, `atlas moat`, `atlas master`,
@@ -137,10 +150,12 @@ the band and the explored rooms are left alone.
   `atlas route <from> <to>`.
 - **Advanced:** `atlas command <cmds>` (pre-move commands), `atlas commlog on|off`,
   `atlas exploder on|off`, `atlas zarconis on|off`.
-- **The plugin:** `atlas version`, `atlas reload`, `atlas help`. Plain `atlas` shows the help.
+- **The plugin:** `atlas version`, `atlas reload`, `atlas update [install]`, `atlas help`. Plain
+  `atlas` shows the help.
 
 ## Changes
 
+- **1.4.0:** `atlas update` and `atlas update install`.
 - **1.3.2:** `atlas level2 on|off` (was `atlas includelevel2`); leaving level 2 part way round
   resets to laps of L3; `atlas reset`.
 - **1.3.1:** `atlas help` lines up again with the new commands in it.
