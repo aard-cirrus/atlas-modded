@@ -2,7 +2,7 @@
 
 ATLAS, the Automated Titan Level 3 Assistant, is a MUSHclient plugin for Aardwolf by **Durel**
 (version 1.0.0, 2018). This is Cirrus's modified version of it, with the additions listed below.
-All credit for the original plugin goes to Durel. The modified version is **v1.4.0**.
+All credit for the original plugin goes to Durel. The modified version is **v1.4.1**.
 
 It knows the rooms of Titan level 3 and moves you through them one step at a time, finds the
 shortest (and the safest: explored since the last repop) way between rooms, and answers
@@ -112,12 +112,16 @@ like the path: pre-move commands first, and charging in charge mode (`enter port
 up, and after a reload on level 2 the trip carries on from the room you're in. Off the route on
 level 2 it says so and sends nothing; `atlas level2 off` drops a trip under way.
 
+**With level 2 off, on level 2** (1.4.1), `atlas next` just keeps looping level 2: from the Crystal
+Obelisk round the inner courtyard and the outer ring and back, over and over (from Before a Portal it
+goes down the stair first). It never takes you back to L3; `atlas reset` does.
+
 Leaving level 2 before the trip has been round it (back through the portal, down to L1, out of the
 area, a recall or a death) drops the trip the moment you're out, and so does turning back or off on
 the way there or on the way back up: `atlas next` follows the L3 path from wherever you are, and
 level 2 comes after the next full lap. Going out through the portal at the end of the trip still
-carries on up to south of Salkin. On level 2 with no trip (after a reset, or with level 2 off),
-`atlas next` leads you out the shortest way, through the portal.
+carries on up to south of Salkin. On level 2 with no trip after a reset (or after leaving a trip,
+with level 2 on), `atlas next` leads you out the shortest way, through the portal.
 
 ### Reset (`atlas reset`, 1.3.2)
 
@@ -128,7 +132,9 @@ the band and the explored rooms are left alone.
 
 ### Help (1.3.1)
 
-`atlas help` lists the new commands, with the command column wide enough for all of them.
+`atlas help` lists the new commands, with the command column wide enough for all of them, and ends
+with your current settings (1.4.1): charge, status, includevault, level2, polo, commlog, exploder,
+zarconis and the pre-move command.
 
 ### Updates (`atlas update`, 1.4.0)
 
@@ -155,6 +161,8 @@ installs the newest version even if you have it already.
 
 ## Changes
 
+- **1.4.1:** with level 2 off, `atlas next` on level 2 keeps looping it; `atlas help` shows your
+  current settings.
 - **1.4.0:** `atlas update` and `atlas update install`.
 - **1.3.2:** `atlas level2 on|off` (was `atlas includelevel2`); leaving level 2 part way round
   resets to laps of L3; `atlas reset`.

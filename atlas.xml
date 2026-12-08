@@ -15,7 +15,7 @@
    save_state="y"
    date_written="2018-12-29 1:32:52"
    requires="5.06"
-   version="1.4"
+   version="1.41"
    >
 <description trim="y">
 <![CDATA[
@@ -37,6 +37,8 @@ Local changes (not in Durel's original):
          does the same from anywhere. On level 2 with no trip, atlas next leads you out.
   1.4.0  atlas update: is there a newer public version (github.com/aard-cirrus/atlas-modded)?
          atlas update install downloads it, checks it, keeps the old file, then atlas reload.
+  1.4.1  With atlas level2 off, atlas next on level 2 keeps looping level 2 (atlas reset leads
+         you out). atlas help shows your current settings at the bottom.
 ]]>
 </description>
 
@@ -415,6 +417,8 @@ function atlas.level2Within(vnum, first, last)
 function atlas.level2Moved(vnum)
 function atlas.level2Abort(why)
 function atlas.level2LeadOut(vnum)
+function atlas.level2LapNext(vnum)
+function atlas.helpSettings()
 function atlas.reset()
 
 Routing and reporting functions
@@ -501,7 +505,7 @@ dofile(GetInfo(60) .. "aardwolf_colors.lua")
 atlas = {}
 
 atlas.name = "ATLAS"
-atlas.ver = "1.4.0"
+atlas.ver = "1.4.1"
 
 atlas.defaultPath = "seedsdsdwwwwdnueeeedwwwwundee"
 atlas.moatPath    = "swwdsdnendnwndswwwwnun"
@@ -1243,6 +1247,8 @@ atlas.level2Steps = {
 atlas.level2In     = 5       -- the first step sent from level 2 (enter stair, at Before a Portal)
 atlas.level2Out    = 35      -- the step that leaves level 2 at the end (enter portal, at Before a Portal)
 atlas.level2Portal = 38281   -- Before a Portal: the way into and out of level 2
+atlas.level2LapFirst = 6     -- a lap of level 2 (level 2 off): from n at the Crystal Obelisk
+atlas.level2LapLast  = 33    -- to the s that comes back to it
 -- level 2's exits (as the mapper has them), for the way out after a reset
 atlas.level2Exits = {
   [38256] = { e = 38271, n = 38272, w = 38257 }, [38257] = { e = 38256, w = 38258 },
@@ -1268,6 +1274,8 @@ atlas.level2Trip = nil
 -- after atlas reset, or leaving a trip: on level 2, atlas next leads you out rather than picking
 -- the trip back up (as it does after a reload); cleared when the next trip starts
 atlas.level2Held = false
+atlas.level2Lap = nil          -- level 2 off: the next step of the lap of level 2 under way
+atlas.level2Leaving = false    -- atlas reset on level 2: lead the way out, level 2 off or not
 atlas.loop = { active = false, repop = false }   -- a lap of L3 under way, and a repop during it
 
 
@@ -1284,13 +1292,23 @@ function atlas.level2Set(enable)
   end -- if
 
   SetVariable("includeLevel2", enable)
+  atlas.level2Leaving = false
 
   if (enable == "on") then
+    if (atlas.level2Lap ~= nil) then
+      atlas.level2Held = false   -- looping level 2: the trip carries on from here
+    end -- if
     atlas.print("Level 2 is @GENABLED@w: after a full lap of L3 with no repop, atlas next " ..
                 "goes round level 2 and back")
   else
+    local trip = atlas.level2Trip
+    if (trip ~= nil) and (trip.phase == "level2") then
+      -- on the way round: the lap carries on from here
+      atlas.level2Lap = (trip.k <= atlas.level2LapLast) and trip.k or atlas.level2LapFirst
+    end -- if
     atlas.level2Trip = nil
-    atlas.print("Level 2 is @RDISABLED@w: atlas next stays on L3")
+    atlas.print("Level 2 is @RDISABLED@w: no trip there from L3; on level 2, atlas next keeps " ..
+                "looping it (atlas reset leads you out)")
   end -- if
 end -- atlas.level2Set
 
@@ -1302,7 +1320,8 @@ end -- atlas.level2Get
 
 -- What "atlas next" sends for the level 2 trip: the command and a note, nil to follow the
 -- L3 path as usual, or false when you're off the route on level 2 (and it has said so).
--- On level 2 with no trip under way, the way out.
+-- On level 2 with no trip under way: a lap of level 2 if level 2 is off, the way out after a
+-- reset or leaving a trip.
 function atlas.level2Next(room, roomId)
   local vnum = tonumber(roomId or "") or -1
   local steps = atlas.level2Steps
@@ -1313,17 +1332,22 @@ function atlas.level2Next(room, roomId)
 
   if (trip == nil) then
     if atlas.level2OnLevel(vnum) then
+      if (atlas.level2Get() ~= "on") and (not atlas.level2Leaving) then
+        return atlas.level2LapNext(vnum)
+      end -- if
       if (atlas.level2Get() == "on") and (not atlas.level2Held) then
         -- on level 2 with no trip under way (after a reload, say): pick it up from here
-        for i = atlas.level2In, atlas.level2Out do
-          if (steps[i][1] == vnum) then
-            trip = { k = i, phase = "level2" }
-            break
-          end -- if
-        end -- for
+        local k = atlas.level2Lap
+        if (k == nil) or (steps[k][1] ~= vnum) then
+          k = atlas.level2Within(vnum, atlas.level2In, atlas.level2Out)
+        end -- if
+        if (k ~= nil) then
+          trip = { k = k, phase = "level2" }
+          atlas.level2Lap = nil
+        end -- if
       end -- if
       if (trip == nil) then
-        -- reset, left the trip, or level 2 is off: lead the way out
+        -- reset, or left the trip: lead the way out
         local out = atlas.level2LeadOut(vnum)
         if (out == nil) then
           atlas.error("atlas.next: no way out of level 2 known from room [@c" .. vnum .. "@w]")
@@ -1390,6 +1414,36 @@ function atlas.level2Next(room, roomId)
 end -- atlas.level2Next
 
 
+-- Level 2 off, on level 2: the next step round it, over and over. Before a Portal goes down
+-- the stair; the lap never goes back up there. Returns the command and a note.
+function atlas.level2LapNext(vnum)
+  local steps = atlas.level2Steps
+  local first, last = atlas.level2LapFirst, atlas.level2LapLast
+  local note = " @x173(level 2 lap)@w"
+  local k = atlas.level2Lap
+
+  if (vnum == atlas.level2Portal) then
+    atlas.level2Lap = first
+    return steps[atlas.level2In][2], note
+  end -- if
+
+  if (k == nil) then
+    k = atlas.level2Within(vnum, first, last)
+  elseif (steps[k][1] ~= vnum) then
+    -- still where the last step was sent from: it didn't move you, so send it again
+    local prev = (k > first) and (k - 1) or last
+    if (steps[prev][1] == vnum) then
+      return steps[prev][2], note .. " @Y(didn't move: again)@w"
+    end -- if
+    -- walked on by hand: carry on from the next time the lap passes here
+    k = atlas.level2Within(vnum, k + 1, last) or atlas.level2Within(vnum, first, k - 1)
+  end -- if
+
+  atlas.level2Lap = (k < last) and (k + 1) or first
+  return steps[k][2], note
+end -- atlas.level2LapNext
+
+
 function atlas.level2OnLevel(vnum)
   return (vnum ~= nil) and (vnum >= atlas.level2Min) and (vnum <= atlas.level2Max)
 end -- atlas.level2OnLevel
@@ -1413,6 +1467,11 @@ end -- atlas.level2Within
 -- with level 2 after the next full lap. Going out through the portal at the end carries on up
 -- to south of Salkin.
 function atlas.level2Moved(vnum)
+  if (vnum ~= nil) and (vnum >= 0) and (not atlas.level2OnLevel(vnum)) then
+    atlas.level2Lap = nil        -- off level 2: any lap of it is over
+    atlas.level2Leaving = false
+  end -- if
+
   local trip = atlas.level2Trip
   if (trip == nil) or (vnum == nil) or (vnum < 0) then
     return
@@ -1507,10 +1566,12 @@ function atlas.reset()
   atlas.loop.active = false
   atlas.loop.repop = false
   atlas.detourVisit = {}
+  atlas.level2Lap = nil
+  atlas.level2Leaving = atlas.level2OnLevel(tonumber(atlas.getRoomId() or ""))
 
   atlas.print("Reset: atlas next is back to laps of L3" ..
               ((atlas.level2Get() == "on") and " (level 2 after the next full lap from south of Salkin)" or ""))
-  if atlas.level2OnLevel(tonumber(atlas.getRoomId() or "")) then
+  if atlas.level2Leaving then
     atlas.print("You're on level 2: atlas next leads you out through the portal")
   end -- if
 end -- atlas.reset
@@ -2314,6 +2375,41 @@ function atlas.updateDownload(info)
 end -- atlas.updateDownload
 
 
+-- The settings as they are now, for the bottom of atlas help.
+function atlas.helpSettings()
+  local function pad(text, width)
+    return text .. string.rep(" ", math.max(width - #text, 1))
+  end -- pad
+  local function onOff(value, width)
+    if (value == "on") then
+      return "@G" .. pad("ON", width) .. "@w"
+    end -- if
+    return "@R" .. pad("OFF", width) .. "@w"
+  end -- onOff
+
+  local rows = {
+    { "charge",       onOff(atlas.chargeGet(), 10),                              "polo",     atlas.poloGet() },
+    { "status",       "@C" .. pad(string.upper(atlas.statusGet()), 10) .. "@w",  "commlog",  atlas.commlogGet() },
+    { "includevault", onOff(atlas.vaultGet(), 10),                               "exploder", atlas.exploderGet() },
+    { "level2",       onOff(atlas.level2Get(), 10),                              "zarconis", atlas.zarconisGet() },
+  }
+  local lines = { "  @cCurrent settings@w" }
+  for _, row in ipairs(rows) do
+    table.insert(lines, "    @W" .. pad(row[1], 15) .. "@w" .. row[2] ..
+                        "@W" .. pad(row[3], 11) .. "@w" .. onOff(row[4], 3))
+  end -- for
+
+  local commands = atlas.cmdGet()
+  local shown = "(none)"
+  if (commands ~= "") then
+    shown = "\"" .. commands:gsub("@", "@@") .. "\""
+  end -- if
+  table.insert(lines, "    @W" .. pad("command", 15) .. "@w" .. shown)
+
+  return table.concat(lines, "\n")
+end -- atlas.helpSettings
+
+
 function atlas.help()
 
 atlas.printColors([[
@@ -2334,6 +2430,7 @@ atlas.printColors([[
     @watlas @Wstatus [mode]          @x173-- Fountain rooms: @Wtame@x173, @Wtaming@x173 or @Wuntame@x173 (default)@w
     @watlas @Wincludevault [on|off]  @x173-- Vault for the band, once per repop (tame/taming only)@w
     @watlas @Wlevel2 [on|off]        @x173-- After a full L3 lap with no repop, round L2 and back@w
+                                     @x173(off: on L2, "atlas next" keeps looping L2)@w
     @watlas @Wreset                  @x173-- Drop the L2 trip (or a side trip): back to laps of L3@w
     @watlas @Wexit                   @x173-- Move to the next room toward the exit@w
     @watlas @Wportal                 @x173-- Move to the next room toward the portal@w
@@ -2355,6 +2452,9 @@ atlas.printColors([[
     @watlas @Wreload                 @x173-- Reload the plugin, showing the old > new version@w
     @watlas @Wupdate [install]       @x173-- Check for (or install) the newest public version@w
     @watlas @Whelp                   @x173-- Display the usage you're reading right now...@w
+
+]] .. atlas.helpSettings() .. [[
+
 
 @x039----------------------------------------------------------------------------------------------@w
 ]])
