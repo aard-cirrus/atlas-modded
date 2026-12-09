@@ -15,7 +15,7 @@
    save_state="y"
    date_written="2018-12-29 1:32:52"
    requires="5.06"
-   version="1.41"
+   version="1.42"
    >
 <description trim="y">
 <![CDATA[
@@ -39,6 +39,8 @@ Local changes (not in Durel's original):
          atlas update install downloads it, checks it, keeps the old file, then atlas reload.
   1.4.1  With atlas level2 off, atlas next on level 2 keeps looping level 2 (atlas reset leads
          you out). atlas help shows your current settings at the bottom.
+  1.4.2  Fountain and vault side trips take two presses of atlas next, not four: "open door; west"
+         (or "open vault; down"), then "drink fountain; east" (or "get band; keep band; up").
 ]]>
 </description>
 
@@ -408,6 +410,7 @@ function atlas.vaultSet(enable)
 function atlas.vaultGet()
 function atlas.vaultNext(room)
 function atlas.detourNext(room, hall, inner, steps)
+function atlas.detourCmd(step)
 function atlas.wayOut(dir)
 function atlas.level2Set(enable)
 function atlas.level2Get()
@@ -505,7 +508,7 @@ dofile(GetInfo(60) .. "aardwolf_colors.lua")
 atlas = {}
 
 atlas.name = "ATLAS"
-atlas.ver = "1.4.1"
+atlas.ver = "1.4.2"
 
 atlas.defaultPath = "seedsdsdwwwwdnueeeedwwwwundee"
 atlas.moatPath    = "swwdsdnendnwndswwwwnun"
@@ -1008,16 +1011,19 @@ function atlas.statusGet()
 end -- atlas.statusGet
 
 
--- The detour for one fountain, as {room the step is sent from, command}.
+-- The detour for one fountain: one press of atlas next per step, each { room = where it is sent
+-- from, action = what to do there, move = the way to go next (out = the way out, which charges
+-- when charge is on) }. tame: "open door; west", then "drink fountain; east". taming: the door is
+-- opened and the tame asked for first, and the walk in waits for the tamer.
 function atlas.fountainSteps(hall, status)
   local f = atlas.fountains[hall]
-  local steps = { { hall, "open door" } }
+  local steps
   if (status == "taming") then
-    table.insert(steps, { hall, "say tame " .. f.into })
+    steps = { { room = hall, action = "open door; say tame " .. f.into }, { room = hall, move = f.into } }
+  else
+    steps = { { room = hall, action = "open door", move = f.into } }
   end -- if
-  table.insert(steps, { hall,   f.into })
-  table.insert(steps, { f.room, "drink fountain" })
-  table.insert(steps, { f.room, f.out })
+  table.insert(steps, { room = f.room, action = "drink fountain", move = f.out, out = true })
   return steps
 end -- atlas.fountainSteps
 
@@ -1057,7 +1063,7 @@ function atlas.fountainNext(room)
   local note = tag
   if info.retry then
     note = tag .. " @Y(not in yet: again)@w"
-  elseif (string.sub(cmd, 1, 9) == "say tame ") then
+  elseif info.step and info.step.action and string.find(info.step.action, "say tame ", 1, true) then
     note = tag .. " @Ywait for the tamer, then atlas next@w"
   end -- if
 
@@ -1150,13 +1156,14 @@ function atlas.vaultNext(room)
     return nil
   end -- if
 
-  local steps = { { v.hall, "open vault" }, { v.hall, v.into }, { v.room, "get band" }, { v.room, v.out } }
+  local steps = { { room = v.hall, action = "open vault", move = v.into },
+                  { room = v.room, action = "get band; keep band", move = v.out, out = true } }
   local cmd, info = atlas.detourNext(room, v.hall, v.room, steps)
   if (cmd == nil) then
     return nil
   end -- if
 
-  if (cmd == "get band") then
+  if info.step and info.step.action and string.find(info.step.action, "get band", 1, true) then
     atlas.bandTaken = true
   end -- if
 
@@ -1168,21 +1175,23 @@ end -- atlas.vaultNext
 
 
 -- One press of "atlas next" on a side trip from `hall` (on the path) into `inner` (a dead end
--- behind it) and back out. `steps` is a list of { room it is sent from, command }, the last
--- being the way out. Moves the trip on by where GMCP says you are, and returns the command
--- (nil: carry on along the path) and { retry = the walk in is sent again, last = this is
--- the first time the way out is sent }. The way out charges when charge is on.
+-- behind it) and back out. `steps` is a list of { room = where it is sent from, action = what to
+-- do there, move = the way to go next, out = the way out }, the last being the way out; a step is
+-- sent as "action; move" (the action first), so one press does both. Moves the trip on by where
+-- GMCP says you are, and returns the command (nil: carry on along the path) and { step = the step
+-- sent, retry = the walk in is sent again, last = this is the first time the way out is sent }.
+-- The way out charges when charge is on.
 function atlas.detourNext(room, hall, inner, steps)
   local visit = atlas.detourVisit[hall] or { k = 1, done = false }
   atlas.detourVisit[hall] = visit
-  local outDir = steps[#steps][2]
+  local outDir = steps[#steps].move
 
   if (room == inner) then
     if visit.done then
       return atlas.wayOut(outDir), {}   -- the way out was already sent: send it again
     end -- if
     -- skip what was meant for the hall (walked in by hand, say)
-    while (steps[visit.k] ~= nil) and (steps[visit.k][1] ~= inner) do
+    while (steps[visit.k] ~= nil) and (steps[visit.k].room ~= inner) do
       visit.k = visit.k + 1
     end -- while
   else
@@ -1190,9 +1199,9 @@ function atlas.detourNext(room, hall, inner, steps)
       atlas.detourVisit[hall] = nil   -- back out: on along the path
       return nil
     end -- if
-    if (steps[visit.k] ~= nil) and (steps[visit.k][1] ~= hall) then
-      if (steps[visit.k - 1] ~= nil) and (steps[visit.k - 1][1] == hall) then
-        return steps[visit.k - 1][2], { retry = true }   -- the walk in didn't happen
+    if (steps[visit.k] ~= nil) and (steps[visit.k].room ~= hall) then
+      if (steps[visit.k - 1] ~= nil) and (steps[visit.k - 1].room == hall) then
+        return atlas.detourCmd(steps[visit.k - 1]), { retry = true, step = steps[visit.k - 1] }   -- the walk in didn't happen
       end -- if
       atlas.detourVisit[hall] = nil   -- came back out by hand: on along the path
       return nil
@@ -1208,10 +1217,24 @@ function atlas.detourNext(room, hall, inner, steps)
 
   if (visit.k > #steps) then
     visit.done = true
-    return atlas.wayOut(step[2]), { last = true }
+    return atlas.detourCmd(step), { last = true, step = step }
   end -- if
-  return step[2], {}
+  return atlas.detourCmd(step), { step = step }
 end -- atlas.detourNext
+
+
+-- A side-trip step as the command to send: its action, then its move ("drink fountain; west").
+-- The way out charges when charge is on; the way in always walks.
+function atlas.detourCmd(step)
+  local parts = {}
+  if (step.action ~= nil) then
+    table.insert(parts, step.action)
+  end -- if
+  if (step.move ~= nil) then
+    table.insert(parts, step.out and atlas.wayOut(step.move) or step.move)
+  end -- if
+  return table.concat(parts, "; ")
+end -- atlas.detourCmd
 
 
 -- The way out of a side-trip room, back to the path: charging when charge is on.

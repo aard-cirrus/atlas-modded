@@ -1,8 +1,8 @@
 {
   "name": "atlas",
   "plugin_id": "b16d151337abc0f39a22a37c",
-  "version": "1.4.1",
-  "sha256": "9e8523cb0b3f2ccf5c0b81c5f9ec3f99cac8bf50bb8e4e01585926a632d2fe29",
+  "version": "1.4.2",
+  "sha256": "37997edf42d4abed4a5edc81c9b30f081e448a6d239324743fe29af1e84ce776",
   "file": "atlas.xml",
-  "published": "2026-12-08T02:05Z"
+  "published": "2026-12-09T19:28Z"
 }

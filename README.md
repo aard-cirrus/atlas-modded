@@ -2,7 +2,7 @@
 
 ATLAS, the Automated Titan Level 3 Assistant, is a MUSHclient plugin for Aardwolf by **Durel**
 (version 1.0.0, 2018). This is Cirrus's modified version of it, with the additions listed below.
-All credit for the original plugin goes to Durel. The modified version is **v1.4.1**.
+All credit for the original plugin goes to Durel. The modified version is **v1.4.2**.
 
 It knows the rooms of Titan level 3 and moves you through them one step at a time, finds the
 shortest (and the safest: explored since the last repop) way between rooms, and answers
@@ -72,10 +72,11 @@ the Fountain of Power (38312, full mana). Whoever drinks restores everyone in th
 guardian that a shaman, hunter or crafter can tame.
 
 - `untame` (the default): `atlas next` passes them by, as in Durel's version.
-- `tame`: at each of those rooms `atlas next` sends, one per press, `open door`, the way in,
-  `drink fountain`, the way out, then carries on along the path. Every lap.
-- `taming`: the same, with `say tame <east|west>` after `open door`. Wait for the tamer to say it's
-  done, then `atlas next` again. Once both fountains have been walked this way the status becomes
+- `tame`: at each of those rooms `atlas next` sends, one per press, `open door; <way in>`, then
+  `drink fountain; <way out>`, then carries on along the path. Every lap. (Before 1.4.2 each of the
+  door, the way in, the drink and the way out was its own press.)
+- `taming`: `open door; say tame <east|west>`. Wait for the tamer to say it's done, then `atlas next`
+  for the way in, and `drink fountain; <way out>`. Once both fountains have been walked this way the status becomes
   `tame` by itself.
 - With charge mode on, the way in still walks (charging in would attack the guardian) and the way
   out charges. Pre-move commands aren't sent with the fountain steps.
@@ -86,8 +87,8 @@ guardian that a shaman, hunter or crafter can tame.
 ### The vault (`atlas includevault on|off`, 1.2.1)
 
 A band spawns on the floor of the vault under 38287 each repop. When on, and the fountain status is
-`tame` or `taming`, `atlas next` sends, one per press at 38287, `open vault`, `down`, `get band`,
-`up`, then carries on along the path. Off by default.
+`tame` or `taming`, `atlas next` sends, one per press at 38287, `open vault; down`, then
+`get band; keep band; up`, then carries on along the path. Off by default.
 
 - Under `untame` the vault is passed by, whatever this setting says.
 - Once per repop: after `get band` the vault is passed by until the Titans repop, or until you type
@@ -161,6 +162,8 @@ installs the newest version even if you have it already.
 
 ## Changes
 
+- **1.4.2:** the fountain and vault side trips take two presses of `atlas next` instead of four
+  (`open door; west`, `drink fountain; east`, `open vault; down`, `get band; keep band; up`); the vault trip now sends `keep band` too, as the master path does.
 - **1.4.1:** with level 2 off, `atlas next` on level 2 keeps looping it; `atlas help` shows your
   current settings.
 - **1.4.0:** `atlas update` and `atlas update install`.
